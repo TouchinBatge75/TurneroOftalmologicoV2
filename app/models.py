@@ -905,8 +905,49 @@ class Cita(db.Model):
 # El "turno viajero"
 # =====================================================
 
+class ConsecutivoTurnoDiario(db.Model):
+    __tablename__ = 'consecutivos_turno_diario'
+
+    sede_id = db.Column(
+        db.Integer, db.ForeignKey('sedes.id'), primary_key=True
+    )
+    fecha_operativa = db.Column(db.Date, primary_key=True)
+    ultimo_numero = db.Column(db.Integer, nullable=False)
+
+    __table_args__ = (
+        db.CheckConstraint(
+            'ultimo_numero > 0', name='ck_consecutivo_turno_diario_positivo'
+        ),
+    )
+
+
 class Atencion(db.Model):
     __tablename__ = 'atenciones'
+
+    # Identidad pública de la visita anónima; los registros históricos conservan NULL.
+    fecha_turno = db.Column(db.Date, nullable=True)
+    consecutivo_turno = db.Column(db.Integer, nullable=True)
+
+    __table_args__ = (
+        db.UniqueConstraint(
+            'sede_id', 'fecha_turno', 'consecutivo_turno',
+            name='uq_atencion_turno_diario'
+        ),
+        db.CheckConstraint(
+            '(fecha_turno IS NULL AND consecutivo_turno IS NULL) OR '
+            '(fecha_turno IS NOT NULL AND consecutivo_turno IS NOT NULL '
+            'AND consecutivo_turno > 0 AND sede_id IS NOT NULL '
+            'AND paciente_id IS NULL AND cita_id IS NULL)',
+            name='ck_atencion_turno_anonimo'
+        ),
+    )
+
+    @property
+    def numero_publico(self):
+        if self.consecutivo_turno is None:
+            return None
+        from app.numeracion_turnos import formatear_numero_publico
+        return formatear_numero_publico(self.consecutivo_turno)
 
     id = db.Column(db.Integer, primary_key=True)
 
