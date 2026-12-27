@@ -35,7 +35,8 @@ def create_app():
 
     app = Flask(
         __name__,
-        template_folder='../templates'
+        template_folder='../templates',
+        static_folder='../static'
     )
 
     app.config.from_object(Config)
@@ -148,6 +149,50 @@ def create_app():
     from app import admin_roles
     app.register_blueprint(admin_roles.bp_admin_roles)
 
+    from app import admin_pantallas
+    app.register_blueprint(admin_pantallas.bp)
+
+    from app import visor_pantallas
+    app.register_blueprint(visor_pantallas.bp)
+
+    from app import operacion, supervision
+    app.register_blueprint(operacion.bp)
+    app.register_blueprint(supervision.bp)
+    from app import kiosco
+    app.register_blueprint(kiosco.bp)
+
+    @app.before_request
+    def proteger_modo_anonimo():
+        # La flag cambia el modo operativo, NO los datos ni los permisos.
+        # Las rutas clínicas antiguas quedan fuera del piloto anónimo.
+        from flask import request
+        endpoint = request.endpoint or ""
+        # No consultar current_user en el feed del visor (abre su snapshot
+        # REPEATABLE READ). La cuenta KIOSCO nunca recibe permisos de operador.
+        if endpoint and not endpoint.startswith("visor_pantallas.") and endpoint != "static":
+            if current_user.is_authenticated and current_user.rol == "KIOSCO" and endpoint not in {
+                "home","login_page","mi_panel","obtener_csrf_token","auth.login","auth.logout","auth.me",
+                "kiosco.pagina","api.emitir_turno_anonimo","api.opciones_emision_anonima",
+            }:
+                return jsonify(success=False,error="Cuenta de kiosco: solo emisión"),403
+        if not operacion.habilitada():
+            if endpoint in {"api.emitir_turno_anonimo","api.opciones_emision_anonima"} and current_user.is_authenticated and current_user.rol == "KIOSCO":
+                return jsonify(success=False,error="Kiosco no habilitado"),404
+            return None
+        if endpoint == "panel_medicos.pagina_medicos" or endpoint == "trabajo_social":
+            return redirect(url_for("operacion.pagina"))
+        if endpoint.split(".")[0] in {"panel_medicos", "seguimiento_recepcion", "recepcion_kpis", "notificaciones"}:
+            return jsonify(success=False,error="Ruta histórica deshabilitada en modo anónimo"), 409
+        if endpoint.startswith("api.") and endpoint.split(".")[-1] not in {
+            "api_index", "test", "get_sedes", "get_areas", "get_servicios", "get_areas_sede",
+            "get_servicios_sede", "get_doctores", "get_doctor", "get_estado_doctores",
+            "actualizar_estado_doctor", "actualizar_servicio_sede", "actualizar_area_sede",
+            "emitir_turno_anonimo", "opciones_emision_anonima", "cola_anonima_caja",
+        }:
+            return jsonify(success=False,error="Utilice el panel de operación anónima"), 409
+        return None
+
+
     from app.permisos import verificar_permiso, verificar_area
 
     def operador_puede_recepcion():
@@ -197,11 +242,20 @@ def create_app():
         if current_user.rol == 'ADMIN' and verificar_permiso('permisos_gestionar'):
             return redirect(url_for('admin_roles.pagina_roles'))
 
+        if operacion.habilitada() and current_user.rol == "KIOSCO":
+            return redirect(url_for("kiosco.pagina"))
+
         if operador_puede_recepcion():
 
             return redirect(
                 url_for('recepcion')
             )
+
+        if operacion.habilitada() and operacion.areas_operador():
+            return redirect(url_for("operacion.pagina"))
+
+        if operacion.habilitada() and (supervision.admin_global() or verificar_permiso("supervision_ver")):
+            return redirect(url_for("supervision.pagina"))
 
         # 4. CONSULTA MEDICA
         if panel_medicos.operador_tiene_area_medica(
@@ -243,6 +297,18 @@ def create_app():
                 'success': False,
                 'error': 'No tiene acceso a Recepción / Caja'
             }), 403
+        if app.config.get('TURNERO_EMISION_ANONIMA', False):
+            return render_template(
+                'recepcion_anonima.html',
+                contexto={
+                    'sede_id': current_user.sede_id,
+                    'operador_id': current_user.id,
+                    'puede_emitir': verificar_permiso('recepcion_registrar'),
+                    'operacion': operacion.habilitada(),
+                },
+                nombre_sede=current_user.sede.nombre,
+                nombre_operador=current_user.nombre,
+            )
         return render_template('recepcion.html')
 
 

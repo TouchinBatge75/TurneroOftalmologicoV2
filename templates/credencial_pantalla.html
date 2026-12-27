@@ -1,0 +1,17 @@
+{% extends "turnero_base.html" %}
+{% block title %}Vincular televisión{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/admin_pantallas.css') }}">{% endblock %}
+{% block navegacion %}<a class="nav-link" href="{{ url_for('admin_pantallas.index',sede_id=pantalla.sede_id) }}">Pantallas</a>{% endblock %}
+{% block seccion %}Administración / Vinculación{% endblock %}
+{% block perfil %}Administrador{% endblock %}
+{% block contenido %}
+<section class="panel">
+<h1>Vincular {{ pantalla.nombre }}</h1>
+<p>En el navegador de la televisión abre esta dirección del servidor:</p>
+<code>{{ url_for('visor_pantallas.pagina') }}</code>
+<p>Introduce el siguiente código de un solo uso. No compartas ni guardes el código en capturas. La credencial anterior queda revocada.</p>
+<code class="credencial">{{ token }}</code>
+<p>La televisión no utilizará una cuenta de operador. Si pierde su sesión, genera otro código.</p>
+<a class="screen-link" href="{{ url_for('admin_pantallas.index',sede_id=pantalla.sede_id) }}">Volver a pantallas</a>
+</section>
+{% endblock %}

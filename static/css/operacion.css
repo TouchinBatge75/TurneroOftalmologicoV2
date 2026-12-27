@@ -1,0 +1,11 @@
+.op-heading{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:20px}.op-heading>div{flex:1;min-width:220px}.op-heading label{font-weight:600;display:grid;gap:4px}
+select,input[type=date]{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:9px 12px;font:inherit;max-width:100%}
+.op-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}.op-metrics .panel{padding:16px 20px}.op-metrics small{display:block;color:var(--muted)}.op-metrics strong{font-size:clamp(24px,3vw,34px);display:block;margin-top:2px;font-variant-numeric:tabular-nums}
+.op-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:18px;align-items:start}
+.op-table{overflow-x:auto;margin-top:14px}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 7px;border-bottom:1px solid var(--border);vertical-align:middle}th{font-size:12px;color:var(--muted)}td{font-size:14px}td:first-child{font-weight:650}
+.op-actions{display:flex;flex-wrap:wrap;gap:6px}.op-actions button{padding:5px 9px;min-height:32px;font-size:12px}
+#mensaje:not(:empty){padding:10px 14px;background:var(--accent-soft);color:var(--accent-ink);border-radius:8px}
+#mensaje[data-error="true"]{background:var(--warning-bg);color:var(--text);border:1px solid var(--warning-border)}
+#detalle h3{margin:12px 0 4px;color:var(--accent-ink);font-size:24px}.op-ruta{list-style:none;padding:0}.op-ruta li{padding:8px 12px;border-left:3px solid var(--border);color:var(--muted)}.op-ruta li[data-estado=actual]{border-color:var(--accent);background:var(--accent-soft);color:var(--text);font-weight:650}
+.op-hist{font-size:13px;color:var(--muted);padding-left:20px}.op-hist li{margin:7px 0}.op-control{display:grid;gap:8px;margin-top:14px}.op-control button{justify-self:start}
+@media(max-width:1100px){.op-layout{grid-template-columns:1fr}}@media(max-width:650px){.op-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.op-heading label{width:100%}.op-layout .panel{padding:14px}}

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Turnero 2.0{% endblock %}</title>
+  <script src="{{ url_for('static', filename='js/turnero_theme.js') }}"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/turnero_shell.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#contenido">Saltar al contenido</a>
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">T</span><div><strong>Turnero</strong><small>Fundación Oftalmológica</small></div></div>
+    <nav aria-label="Navegación principal">
+      {% block navegacion %}{% endblock %}
+    </nav>
+    <div class="sede-card"><span class="eyebrow">Sede activa</span><strong>{{ nombre_sede }}</strong></div>
+  </aside>
+  <div class="work">
+    <header class="top">
+      <div class="breadcrumb">{% block seccion %}Panel operativo{% endblock %}</div>
+      <div class="header-tools">
+        <button type="button" id="tema" class="secondary theme-button" aria-pressed="false">Tema oscuro</button>
+        <div class="identity"><strong>{{ nombre_operador }}</strong><small>{% block perfil %}Operador{% endblock %}</small></div>
+        {% block sesion %}{% endblock %}
+      </div>
+    </header>
+    <main id="contenido" tabindex="-1">{% block contenido %}{% endblock %}</main>
+  </div>
+</div>
+{% block scripts %}{% endblock %}
+</body>
+</html>

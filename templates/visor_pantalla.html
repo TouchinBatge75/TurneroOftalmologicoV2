@@ -1,0 +1,25 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turnero · Pantalla de espera</title><link rel="stylesheet" href="{{ url_for('static',filename='css/visor_pantalla.css') }}">
+</head><body>
+<div id="inicio" {% if vinculada %}hidden{% endif %}>
+  <form id="vincular" class="pair"><h1>Vincular televisión</h1><p>Solicita un código de acceso al administrador.</p>
+    <label for="token">Código de vinculación</label><input id="token" required autocomplete="off" spellcheck="false" maxlength="43" type="password">
+    <button>Vincular</button><p id="error-vincular" role="alert"></p>
+  </form>
+</div>
+<div id="visor" {% if not vinculada %}hidden{% endif %}>
+<header class="encabezado"><div class="identidad"><img id="logo" alt="" hidden><div><strong id="sede">Turnero</strong><small id="ubicacion"></small></div></div>
+<div class="reloj"><strong id="hora">--:--</strong><small id="fecha"></small></div>
+<div class="estado"><span id="conexion" role="status">Conectando</span><button id="configurar" type="button" aria-label="Controles de pantalla">⚙</button></div></header>
+<main id="contenido">
+<section id="destacado" class="destacado" aria-live="polite"><div><span>Último llamado</span><strong id="turno-actual">—</strong></div><div><small id="area-actual">Esperando llamados</small><h1 id="destino-actual">Permanezca atento a su turno</h1><small id="fecha-actual"></small></div></section>
+<div id="zonas" class="zonas"></div>
+</main>
+<footer><div id="paginacion"></div><span>Por favor, permanezca atento a su turno.</span><span id="audio-estado">Audio pendiente</span></footer>
+<aside id="controles" class="controles" hidden><h2>Controles de televisión</h2>
+<button id="pantalla-completa" type="button">Pantalla completa</button><button id="habilitar-audio" type="button">Activar / probar voz</button><button id="silenciar" type="button">Silenciar</button>
+<label>Voz en español<select id="voz"><option value="">Automática</option></select></label>
+<button id="desvincular" type="button">Desvincular</button><button id="cerrar-controles" type="button">Cerrar</button>
+</aside></div>
+<script src="{{ url_for('static',filename='js/visor_core.js') }}"></script><script src="{{ url_for('static',filename='js/visor_pantalla.js') }}"></script>
+</body></html>

@@ -929,6 +929,7 @@ class Atencion(db.Model):
     consecutivo_turno = db.Column(db.Integer, nullable=True)
 
     __table_args__ = (
+        db.Index('ix_atencion_sede_fecha_turno', 'sede_id', 'fecha_turno'),
         db.UniqueConstraint(
             'sede_id', 'fecha_turno', 'consecutivo_turno',
             name='uq_atencion_turno_diario'
@@ -1361,6 +1362,7 @@ class SolicitudArea(db.Model):
 
 class TurnoArea(db.Model):
     __tablename__ = 'turnos_area'
+    __table_args__ = (db.Index('ix_turno_area_estado_entrada', 'area_id', 'estado', 'fecha_entrada_cola'),)
 
     id = db.Column(db.Integer, primary_key=True)
 
@@ -2482,4 +2484,87 @@ class RecorridoPaso(db.Model):
             'orden > 0',
             name='ck_recorrido_paso_orden_positivo'
         ),
+    )
+
+
+class EventoLlamado(db.Model):
+    """Instantánea del llamado público; no contiene datos personales."""
+    __tablename__ = 'eventos_llamado'
+    id = db.Column(db.BigInteger, primary_key=True)
+    sede_id = db.Column(db.Integer, db.ForeignKey('sedes.id'), nullable=False)
+    area_id = db.Column(db.Integer, db.ForeignKey('areas.id'), nullable=False)
+    turno_area_id = db.Column(db.Integer, db.ForeignKey('turnos_area.id'), nullable=False)
+    fecha_turno = db.Column(db.Date, nullable=False)
+    numero_publico = db.Column(db.String(30), nullable=False)
+    destino = db.Column(db.String(100), nullable=False)
+    fecha_llamado = db.Column(db.DateTime, nullable=False)  # UTC, igual que TurnoArea
+    punto_id = db.Column(db.Integer, db.ForeignKey('consultorios.id', name='fk_evento_punto'), nullable=True)
+    clave_rellamado = db.Column(db.String(36), nullable=True)
+
+    __table_args__ = (
+        db.Index('ix_eventos_llamado_sede_id', 'sede_id', 'id'),
+        db.Index('ix_evento_sede_fecha_area_id', 'sede_id', 'fecha_llamado', 'area_id', 'id'),
+        db.UniqueConstraint('clave_rellamado', name='uq_evento_clave_rellamado'),
+        db.CheckConstraint(
+            "numero_publico ~ '^A-[0-9]{3,}$'",
+            name='ck_eventos_llamado_numero_publico',
+        ),
+    )
+
+
+class PantallaTurnero(db.Model):
+    """Configuración de una televisión; no concede acceso al feed."""
+    __tablename__ = 'pantallas_turnero'
+    id = db.Column(db.Integer, primary_key=True)
+    sede_id = db.Column(db.Integer, db.ForeignKey('sedes.id'), nullable=False)
+    codigo = db.Column(db.String(30), nullable=False)
+    nombre = db.Column(db.String(100), nullable=False)
+    activo = db.Column(db.Boolean, nullable=False, default=True)
+    voz_activa = db.Column(db.Boolean, nullable=False, default=True)
+    version = db.Column(db.Integer, nullable=False, default=1)
+    credencial_hash = db.Column(db.String(64), nullable=True)
+    visto_utc = db.Column(db.DateTime, nullable=True)
+    distribucion = db.Column(db.Integer, nullable=False, default=0, server_default='0')
+    escala = db.Column(db.Integer, nullable=False, default=100, server_default='100')
+    volumen = db.Column(db.Integer, nullable=False, default=100, server_default='100')
+    velocidad = db.Column(db.Integer, nullable=False, default=90, server_default='90')
+    repeticiones = db.Column(db.Integer, nullable=False, default=1, server_default='1')
+    __table_args__ = (
+        db.UniqueConstraint('sede_id', 'codigo', name='uq_pantalla_turnero_codigo'),
+        db.UniqueConstraint('id', 'sede_id', name='uq_pantalla_turnero_sede'),
+        db.CheckConstraint('version > 0', name='ck_pantalla_turnero_version'),
+        db.UniqueConstraint('credencial_hash', name='uq_pantalla_credencial_hash'),
+        db.CheckConstraint('distribucion IN (0,1,2,4,6,9)', name='ck_pantalla_distribucion'),
+        db.CheckConstraint('escala BETWEEN 80 AND 150', name='ck_pantalla_escala'),
+        db.CheckConstraint('volumen BETWEEN 0 AND 100', name='ck_pantalla_volumen'),
+        db.CheckConstraint('velocidad BETWEEN 60 AND 140', name='ck_pantalla_velocidad'),
+        db.CheckConstraint('repeticiones BETWEEN 1 AND 3', name='ck_pantalla_repeticiones'),
+    )
+
+
+class PantallaTurneroArea(db.Model):
+    __tablename__ = 'pantallas_turnero_areas'
+    pantalla_id = db.Column(db.Integer, primary_key=True)
+    area_id = db.Column(db.Integer, primary_key=True)
+    sede_id = db.Column(db.Integer, nullable=False)
+    __table_args__ = (
+        db.ForeignKeyConstraint(
+            ['pantalla_id', 'sede_id'], ['pantallas_turnero.id', 'pantallas_turnero.sede_id'],
+            name='fk_pantalla_area_pantalla', ondelete='CASCADE',
+        ),
+        db.ForeignKeyConstraint(
+            ['sede_id', 'area_id'], ['sede_areas.sede_id', 'sede_areas.area_id'],
+            name='fk_pantalla_area_sede_area',
+        ),
+    )
+
+
+class PlanTurnoAnonimo(db.Model):
+    """Congela el itinerario por áreas previo a iniciar el tránsito."""
+    __tablename__ = 'planes_turno_anonimo'
+    atencion_id = db.Column(db.Integer, db.ForeignKey('atenciones.id'), primary_key=True)
+    areas = db.Column(db.JSON, nullable=False)
+    __table_args__ = (
+        db.CheckConstraint("json_typeof(areas) = 'array' AND json_array_length(areas) > 0",
+                           name='ck_plan_anonimo_areas'),
     )

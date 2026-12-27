@@ -1,0 +1,21 @@
+{% extends "turnero_base.html" %}
+{% block title %}Puntos de atención{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/admin_pantallas.css') }}">{% endblock %}
+{% block navegacion %}<a class="nav-link" href="{{ url_for('admin_pantallas.index',sede_id=sede.id) }}">Pantallas</a><a class="nav-link" aria-current="page" href="{{ url_for('admin_pantallas.puntos',sede_id=sede.id) }}">Puntos de atención</a>{% endblock %}
+{% block seccion %}Administración / Puntos de atención{% endblock %}
+{% block perfil %}Administrador{% endblock %}
+{% block contenido %}
+<h1>Puntos de atención</h1><p>Configura consultorios, ventanillas y módulos que recibirán turnos.</p>
+{% if error %}<div class="screen-notice error" role="alert">{{ error }}</div>{% endif %}
+<form class="sede-selector panel" method="get"><label>Sede<select name="sede_id">{% for s in sedes %}<option value="{{ s.id }}" {% if s.id == sede.id %}selected{% endif %}>{{ s.nombre }}</option>{% endfor %}</select></label><button class="secondary">Consultar sede</button></form>
+<div class="screens-grid"><section class="panel"><h2>Puntos existentes</h2>
+{% for p in puntos %}
+<form class="screen-card screen-form" method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="sede_id" value="{{ sede.id }}"><input type="hidden" name="punto_id" value="{{ p.id }}"><input type="hidden" name="area_id" value="{{ p.area_id }}">
+<strong>{{ p.area.nombre }}</strong><label>Código<input name="codigo" value="{{ p.codigo }}" maxlength="30" required></label><label>Nombre<input name="nombre" value="{{ p.nombre }}" maxlength="100" required></label><label class="check"><input type="checkbox" name="activo" value="1" {% if p.activo %}checked{% endif %}>Activo</label><button class="secondary">Guardar</button>
+</form>{% else %}<p>No hay puntos de atención.</p>{% endfor %}
+</section><section class="panel"><h2>Nuevo punto</h2><form class="screen-form" method="post">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="sede_id" value="{{ sede.id }}">
+<label>Área<select name="area_id" required>{% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select></label>
+<label>Código<input name="codigo" maxlength="30" minlength="2" required placeholder="CAJA-01"></label><label>Nombre<input name="nombre" maxlength="100" minlength="2" required placeholder="Ventanilla 1"></label><label class="check"><input type="checkbox" name="activo" value="1" checked>Activo</label><button class="primary">Crear punto</button></form></section></div>
+{% endblock %}

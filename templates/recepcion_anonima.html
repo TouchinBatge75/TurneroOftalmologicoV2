@@ -1,0 +1,54 @@
+{% extends "turnero_base.html" %}
+{% block title %}Recepción | Turnero 2.0{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/recepcion_anonima.css') }}">
+<script src="{{ url_for('static', filename='js/recepcion_anonima.js') }}" defer></script>
+{% endblock %}
+{% block navegacion %}
+<a class="nav-link" href="#contenido" aria-current="page">Panel de recepción</a>
+<a class="nav-link" href="#nuevo">Nuevo turno</a>
+<a class="nav-link" href="#cola-titulo">Cola de Caja</a>
+{% if contexto.operacion %}<a class="nav-link" href="{{ url_for('operacion.pagina') }}">Operación por área</a>{% endif %}
+{% endblock %}
+{% block seccion %}Operación / Recepción{% endblock %}
+{% block perfil %}Recepción{% endblock %}
+{% block sesion %}<button type="button" id="salir" class="secondary">Cerrar sesión</button>{% endblock %}
+{% block contenido %}
+  <div class="heading"><div><h1>Recepción de turnos</h1><p>Emisión y atención sin datos personales</p></div><span class="pilot">Entorno piloto</span></div>
+  <section aria-label="Estado de la cola anónima de Caja" class="metrics">
+    <div class="metric"><span>En espera</span><strong id="stat-espera">—</strong></div>
+    <div class="metric"><span>Llamados</span><strong id="stat-llamados">—</strong></div>
+    <div class="metric"><span>En atención</span><strong id="stat-atencion">—</strong></div>
+    <div class="metric"><span>Pausados</span><strong id="stat-pausados">—</strong></div>
+  </section>
+  <div class="layout">
+    <section class="panel emit-panel" id="nuevo" aria-labelledby="emitir-titulo">
+      <div class="section-head"><h2 id="emitir-titulo">Nuevo turno</h2><p>Selecciona el servicio solicitado.</p></div>
+      <form id="emision">
+        <label for="servicio">Servicio solicitado</label>
+        <select id="servicio" required disabled><option value="">Cargando servicios…</option></select>
+        <label for="destino">Destino inicial</label>
+        <output id="destino" class="destination">—</output>
+        <button class="primary" id="emitir" type="submit" disabled>Generar turno</button>
+      </form>
+      <p id="estado" class="status" role="status" aria-live="polite"></p>
+      <div id="pendiente" class="pending" hidden>
+        <p>Hay una solicitud pendiente. Reintentar conserva la misma clave.</p>
+        <button type="button" id="reintentar" class="secondary">Reintentar emisión</button>
+        <button type="button" id="descartar" class="secondary" hidden>Descartar solicitud rechazada</button>
+      </div>
+      <section id="recibo" class="ticket" hidden aria-live="polite">
+        <span>Turno confirmado</span><strong id="numero">—</strong><span id="detalle-recibo"></span>
+        <button type="button" id="otro" class="secondary">Generar otro turno</button>
+      </section>
+    </section>
+    <section class="panel queue-panel" aria-labelledby="cola-titulo">
+      <div class="panel-head"><div><h2 id="cola-titulo">Cola de Caja</h2><p id="cola-estado" role="status" aria-live="polite">Cargando…</p></div><button class="secondary" id="actualizar" type="button">Actualizar</button></div>
+      <div class="table-scroll"><table><thead><tr><th>Turno</th><th>Fecha</th><th>Estado</th><th>Acciones</th></tr></thead><tbody id="cola"></tbody></table></div>
+      <p class="note">Sólo se muestran turnos anónimos. Derivación y pausas se incorporarán en la siguiente etapa.</p>
+    </section>
+  </div>
+{% endblock %}
+{% block scripts %}
+<script type="application/json" id="contexto">{{ contexto | tojson }}</script>
+{% endblock %}

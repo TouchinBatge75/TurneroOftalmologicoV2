@@ -71,6 +71,9 @@ _POLITICAS_API = {
     'buscar_paciente_control': ('area_caja', 'recepcion_ver'),
     'doctores_recepcion': ('area_caja', 'recepcion_ver'),
     'registrar_control': ('area_json_caja', 'recepcion_registrar'),
+    'emitir_turno_anonimo': ('area_json_caja', 'recepcion_registrar'),
+    'opciones_emision_anonima': ('area_query_caja', 'recepcion_registrar'),
+    'cola_anonima_caja': ('area_query_caja', 'recepcion_ver'),
     'crear_turno': ('area_json_caja', 'turnos_crear_legacy'),
     'llamar_turno': ('turno', 'turnos_llamar'),
     'iniciar_turno': ('turno', 'turnos_iniciar'),
@@ -345,6 +348,8 @@ def serializar_atencion(atencion):
     return {
         'id': atencion.id,
         'folio': atencion.folio,
+        'numero_publico': atencion.numero_publico,
+        'fecha_turno': atencion.fecha_turno.isoformat() if atencion.fecha_turno else None,
 
         'sede_id': atencion.sede_id,
 
@@ -388,6 +393,7 @@ def serializar_turno_area(turno):
     return {
         'id': turno.id,
         'numero': turno.numero_turno,
+        'numero_publico': atencion.numero_publico if atencion else None,
         'atencion_id': turno.atencion_id,
 
         'sede_id': (
@@ -1170,6 +1176,8 @@ def obtener_turnos_area_sede(sede, area):
         resultado.append({
             'id': turno.id,
             'numero_turno': turno.numero_turno,
+            'numero_publico': atencion.numero_publico,
+            'fecha_turno': atencion.fecha_turno.isoformat() if atencion.fecha_turno else None,
             'estado': turno.estado,
             'tipo_prioridad': turno.tipo_prioridad,
             'veces_omitido': turno.veces_omitido,
@@ -1882,10 +1890,19 @@ def llamar_turno(turno_id):
         # 1. BUSCAR TURNO
         # =============================================
 
-        turno = db.session.get(
-            TurnoArea,
-            turno_id
+        eventos_activos = (
+            current_app.config.get('TURNERO_EMISION_ANONIMA', False)
+            and current_app.config.get('TURNERO_EVENTOS_LLAMADO', False)
         )
+        if eventos_activos:
+            # La política central pudo cargar el objeto en la sesión.
+            # Releer bajo bloqueo evita dos llamados concurrentes del mismo turno.
+            turno = (
+                TurnoArea.query.filter_by(id=turno_id)
+                .populate_existing().with_for_update().one_or_none()
+            )
+        else:
+            turno = db.session.get(TurnoArea, turno_id)
 
         if not turno:
             return jsonify({
@@ -1939,6 +1956,15 @@ def llamar_turno(turno_id):
         # 5. GUARDAR
         # =============================================
 
+        if eventos_activos:
+            from app.eventos_llamado import registrar_llamado
+            if current_app.config.get('TURNERO_VISOR', False) and turno.atencion.numero_publico:
+                from app.puntos_atencion import elegir_punto
+                punto = elegir_punto(current_user, turno, data.get('punto_id'))
+                registrar_llamado(db.session, turno, punto=punto)
+            else:
+                registrar_llamado(db.session, turno)
+
         db.session.commit()
 
         # =============================================
@@ -1948,7 +1974,7 @@ def llamar_turno(turno_id):
         return jsonify({
             'success': True,
             'message': (
-                f'Turno {turno.numero_turno} llamado'
+                f'Turno {turno.atencion.numero_publico or turno.numero_turno} llamado'
             ),
             'turno': serializar_turno_area(
                 turno
@@ -1963,12 +1989,13 @@ def llamar_turno(turno_id):
             'error': str(e)
         }), 409
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
+        current_app.logger.error('Error interno al llamar turno')
 
         return jsonify({
             'success': False,
-            'error': str(e)
+            'error': 'No se pudo llamar el turno'
         }), 500
 
     
@@ -2298,55 +2325,8 @@ def pausar_turno(turno_id):
                 tiempo_minutos * 60
             )
 
-        # =============================================
-        # 5. CREAR PAUSA
-        # =============================================
-
-        ahora = datetime.utcnow()
-
-        pausa = PausaTurno(
-            turno_area_id=turno.id,
-            motivo_codigo=motivo_codigo,
-            motivo=motivo or None,
-            fecha_inicio=ahora,
-            tiempo_objetivo_segundos=(
-                tiempo_segundos
-            ),
-            usuario_inicio=usuario
-        )
-
-        db.session.add(
-            pausa
-        )
-
-        # =============================================
-        # 6. CAMBIAR ESTADO DEL TURNO
-        # =============================================
-
-        estado_anterior = turno.estado
-
-        turno.estado = 'PAUSADO'
-
-        # =============================================
-        # 7. HISTORIAL
-        # =============================================
-
-        historial = HistorialTurno(
-            turno_area_id=turno.id,
-            atencion_id=turno.atencion_id,
-            accion='TURNO_PAUSADO',
-            estado_anterior=estado_anterior,
-            estado_nuevo='PAUSADO',
-            motivo=(
-                motivo
-                or motivo_codigo
-            ),
-            usuario=usuario
-        )
-
-        db.session.add(
-            historial
-        )
+        from app.pausas_core import pausar
+        pausa = pausar(turno, usuario, motivo_codigo, motivo or None, tiempo_segundos)
 
         # Necesitamos el ID de la pausa
         # antes de construir la respuesta.
@@ -2489,47 +2469,8 @@ def reanudar_turno(turno_id):
             or 'Atención reanudada'
         ).strip()
 
-        # =============================================
-        # 4. CERRAR PAUSA
-        # =============================================
-
-        ahora = datetime.utcnow()
-
-        pausa.fecha_fin = ahora
-        pausa.usuario_fin = usuario
-
-        duracion_segundos = int(
-            (
-                pausa.fecha_fin
-                - pausa.fecha_inicio
-            ).total_seconds()
-        )
-
-        # =============================================
-        # 5. CAMBIAR ESTADO DEL TURNO
-        # =============================================
-
-        estado_anterior = turno.estado
-
-        turno.estado = 'EN_ATENCION'
-
-        # =============================================
-        # 6. HISTORIAL
-        # =============================================
-
-        historial = HistorialTurno(
-            turno_area_id=turno.id,
-            atencion_id=turno.atencion_id,
-            accion='TURNO_REANUDADO',
-            estado_anterior=estado_anterior,
-            estado_nuevo='EN_ATENCION',
-            motivo=motivo,
-            usuario=usuario
-        )
-
-        db.session.add(
-            historial
-        )
+        from app.pausas_core import reanudar
+        pausa, duracion_segundos = reanudar(turno, usuario, motivo)
 
         db.session.commit()
 
@@ -10015,3 +9956,92 @@ def mover_turno(turno_id):
             'success': False,
             'error': str(e)
         }), 500
+
+
+# =====================================================
+# T2.01B — EMISIÓN ANÓNIMA (PILOTO AUTENTICADO)
+# =====================================================
+@bp.route('/turnos/anonimos', methods=['POST'])
+def emitir_turno_anonimo():
+    if not current_app.config.get('TURNERO_EMISION_ANONIMA', False):
+        return jsonify({'success': False, 'error': 'Emisión anónima no habilitada'}), 404
+
+    from app.emision_anonima import (
+        EmitirError, emitir_visita, validar_peticion
+    )
+    try:
+        datos = validar_peticion(request.get_json(silent=True))
+        respuesta, repetido = emitir_visita(
+            datos, current_user.usuario,
+            obtener_servicio_en_sede=obtener_servicio_en_sede,
+            resolver_recorrido_area_sede=resolver_recorrido_area_sede,
+            area_disponible_en_sede=area_disponible_en_sede,
+            preparar_asignacion_recorrido=preparar_asignacion_recorrido,
+        )
+        db.session.commit()
+        return jsonify(success=True, repetido=repetido, **respuesta), 200 if repetido else 201
+    except EmitirError as error:
+        db.session.rollback()
+        return jsonify(success=False, error=str(error)), error.status
+    except Exception:
+        db.session.rollback()
+        current_app.logger.error('Error interno al emitir turno anónimo')
+        return jsonify(success=False, error='No se pudo emitir el turno'), 500
+
+
+@bp.route('/turnos/anonimos/opciones', methods=['GET'])
+def opciones_emision_anonima():
+    if not current_app.config.get('TURNERO_EMISION_ANONIMA', False):
+        return jsonify(success=False, error='Emisión anónima no habilitada'), 404
+    from app.emision_anonima import EmitirError, resolver_area_inicio
+    sede_id = int(request.args['sede_id'])
+    candidatos = ServicioSede.query.filter_by(
+        sede_id=sede_id, disponible=True, modalidad='INTERNO'
+    ).order_by(ServicioSede.servicio_id).all()
+    resultado = []
+    for candidato in candidatos:
+        config = obtener_servicio_en_sede(sede_id, candidato.servicio_id)
+        if config is None:
+            continue
+        try:
+            asignacion = preparar_asignacion_recorrido(sede_id, config.servicio_id)
+            area_id = resolver_area_inicio(config, asignacion, resolver_recorrido_area_sede, sede_id)
+            if current_app.config.get('TURNERO_OPERACION_ANONIMA'):
+                from app.planes_anonimos import construir_plan
+                ruta = construir_plan(config, asignacion, resolver_recorrido_area_sede, sede_id)
+                if (ruta[0] != area_id or any(not area_disponible_en_sede(sede_id, a) or
+                                             not db.session.get(Area, a).genera_cola for a in ruta)):
+                    continue
+        except (EmitirError, ValueError):
+            continue
+        area = db.session.get(Area, area_id)
+        if area is None or not area.genera_cola or not area_disponible_en_sede(sede_id, area_id):
+            continue
+        resultado.append({'servicio_id': config.servicio_id, 'servicio': config.servicio.nombre,
+                          'area_id': area.id, 'area': area.nombre})
+    resultado.sort(key=lambda item: (item['servicio'].casefold(), item['servicio_id']))
+    return jsonify(success=True, opciones=resultado)
+
+
+@bp.route('/turnos/anonimos/cola', methods=['GET'])
+def cola_anonima_caja():
+    if not current_app.config.get('TURNERO_EMISION_ANONIMA', False):
+        return jsonify(success=False, error='Emisión anónima no habilitada'), 404
+    sede_id = int(request.args['sede_id'])
+    turnos = (TurnoArea.query.join(Atencion, TurnoArea.atencion_id == Atencion.id)
+              .join(Area, TurnoArea.area_id == Area.id)
+              .filter(Atencion.sede_id == sede_id, Atencion.fecha_turno.isnot(None),
+                      Atencion.consecutivo_turno.isnot(None), Area.codigo == 'CAJA',
+                      TurnoArea.estado.in_(('ESPERA', 'LLAMADO', 'EN_ATENCION', 'PAUSADO')))
+              .order_by(TurnoArea.prioridad_manual.desc(),
+                        TurnoArea.fecha_entrada_cola.asc(), TurnoArea.id.asc()).all())
+    permisos = {accion: verificar_permiso('turnos_' + accion)
+                for accion in ('llamar', 'iniciar', 'omitir')}
+    acciones_por_estado = {'ESPERA': ('llamar',), 'LLAMADO': ('iniciar', 'omitir')}
+    return jsonify(success=True, turnos=[
+        {'id': turno.id, 'numero_publico': turno.atencion.numero_publico,
+         'fecha_turno': turno.atencion.fecha_turno.isoformat(), 'estado': turno.estado,
+         'acciones': [accion for accion in acciones_por_estado.get(turno.estado, ())
+                      if permisos[accion]]}
+        for turno in turnos
+    ])

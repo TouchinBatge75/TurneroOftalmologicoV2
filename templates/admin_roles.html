@@ -25,7 +25,7 @@ hr{border:0;border-top:1px solid var(--line);margin:19px 0}.hidden{display:none!
 <body>
 <header>
   <div><h1>Administración · Roles y permisos</h1><p>Turnero Oftalmológico V2 · Control de acceso</p></div>
-  <div class="actions"><a class="btn" href="/mi-panel">Mi panel</a><button type="button" class="light" id="salir">Cerrar sesión</button></div>
+  <div class="actions"><a class="btn" href="/mi-panel">Mi panel</a>{% if config.TURNERO_OPERACION_ANONIMA %}<a class="btn" href="{{ url_for('supervision.pagina') }}">Supervisión</a><a class="btn" href="{{ url_for('admin_asignaciones.panel_asignaciones') }}">Asignaciones médicas</a>{% endif %}{% if config.TURNERO_PANTALLAS %}<a class="btn" href="{{ url_for('admin_pantallas.index') }}">Pantallas</a>{% endif %}<button type="button" class="light" id="salir">Cerrar sesión</button></div>
 </header>
 <main>
   <div id="status" role="status" aria-live="polite"></div>

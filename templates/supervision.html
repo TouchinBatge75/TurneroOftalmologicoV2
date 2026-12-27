@@ -1,0 +1,16 @@
+{% extends "turnero_base.html" %}
+{% block title %}Supervisión | Turnero{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/operacion.css') }}">{% endblock %}
+{% block navegacion %}<a class="nav-link" href="{{ url_for('mi_panel') }}">Mi panel</a><a class="nav-link" aria-current="page" href="{{ url_for('supervision.pagina') }}">Supervisión</a>{% endblock %}
+{% block seccion %}Supervisión / Indicadores{% endblock %}{% block perfil %}Supervisión{% endblock %}
+{% block sesion %}<button class="secondary" id="salir">Cerrar sesión</button>{% endblock %}
+{% block contenido %}
+<h1>Supervisión de turnos</h1><p>Actividad anónima, por fecha de emisión.</p>
+<form class="panel op-heading" id="filtros"><label>Sede<select id="sede">{% for s in sedes %}<option value="{{ s.id }}" {% if s.id==sid %}selected{% endif %}>{{ s.nombre }}</option>{% endfor %}</select></label>
+<label>Área<select id="area"><option value="">Todas las autorizadas</option>{% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select></label>
+<label>Desde<input id="desde" type="date" required></label><label>Hasta<input id="hasta" type="date" required></label><button class="primary">Consultar</button></form>
+<div id="mensaje" role="status"></div><section class="op-metrics">{% for id,n in [('visitas','Visitas de la cohorte'),('activas','Visitas activas'),('finalizadas','Visitas finalizadas'),('espera','Turnos en espera')] %}<article class="panel"><small>{{ n }}</small><strong id="{{ id }}">—</strong></article>{% endfor %}</section>
+<section class="panel"><h2>Actividad por área</h2><p>Promedios en minutos; atención incluye las pausas. La mayor cola se destaca.</p><div class="op-table"><table><thead><tr><th>Área</th><th>Espera</th><th>Llamados</th><th>Atención</th><th>Pausa</th><th>Finalizados</th><th>Omisiones</th><th>Espera media</th><th>Atención media</th></tr></thead><tbody id="datos"></tbody></table></div></section>
+<section class="panel" style="margin-top:18px"><h2>Pantallas autorizadas</h2><p>Presencia estimada por último contacto, no prueba de audio.</p><ul id="pantallas"></ul></section>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='js/supervision.js') }}" defer></script>{% endblock %}

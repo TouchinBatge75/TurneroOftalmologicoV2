@@ -1,0 +1,76 @@
+{% extends "turnero_base.html" %}
+{% block title %}Pantallas | Turnero 2.0{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin_pantallas.css') }}">{% endblock %}
+{% block navegacion %}
+<a class="nav-link" href="{{ url_for('admin_roles.pagina_roles') }}">Roles y permisos</a>
+<a class="nav-link" aria-current="page" href="{{ url_for('admin_pantallas.index') }}">Pantallas</a>
+{% if config.TURNERO_VISOR %}<a class="nav-link" href="{{ url_for('admin_pantallas.puntos', sede_id=sede.id if sede else none) }}">Puntos de atención</a>{% endif %}
+{% endblock %}
+{% block seccion %}Administración / Pantallas{% endblock %}
+{% block perfil %}Administrador{% endblock %}
+{% block sesion %}<form action="{{ url_for('auth.logout') }}" method="post" id="salir-pantallas"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="secondary" type="submit">Cerrar sesión</button></form>{% endblock %}
+{% block contenido %}
+<h1>Pantallas de espera</h1>
+<p>Organiza los llamados que recibirá cada televisión por sede y área.</p>
+{% if error %}<div class="screen-notice error" role="alert">{{ error }}</div>{% elif guardado %}<div class="screen-notice success" role="status">Configuración guardada.</div>{% endif %}
+{% if sedes %}
+<form class="sede-selector panel" method="get" action="{{ url_for('admin_pantallas.index') }}">
+  <label for="sede_id">Sede <select id="sede_id" name="sede_id">{% for s in sedes %}<option value="{{ s.id }}" {% if s.id == sede.id %}selected{% endif %}>{{ s.nombre }}{% if not s.activo %} (inactiva){% endif %}</option>{% endfor %}</select></label>
+  <button class="secondary" type="submit">Consultar sede</button>
+</form>
+<div class="screens-grid">
+  <section class="panel">
+    <div class="section-title"><div><h2>Televisiones</h2><p>{{ pantallas|length }} configuradas en {{ sede.nombre }}</p></div>
+    {% if sede.activo and editar %}<a class="screen-link" href="{{ url_for('admin_pantallas.index', sede_id=sede.id) }}">Nueva pantalla</a>{% endif %}</div>
+    {% for p in pantallas %}
+    <article class="screen-card {% if editar and editar.id == p.id %}selected{% endif %}">
+      <div class="screen-top"><div><strong>{{ p.nombre }}</strong><small>{{ p.codigo }}</small></div><span class="screen-state {% if p.activo and sede.activo %}active{% endif %}">{{ 'Activa' if p.activo and sede.activo else 'Inactiva' }}</span></div>
+      <div class="screen-areas">{% for aid in asignaciones[p.id]|sort %}<span>{{ catalogo.get(aid, 'Área no disponible') }}</span>{% else %}<span>Sin áreas</span>{% endfor %}</div>
+      <div class="screen-bottom"><small>Voz: {{ 'Activada' if p.voz_activa else 'Desactivada' }}</small><a class="screen-link" href="{{ url_for('admin_pantallas.index', sede_id=sede.id, editar=p.id) }}">Editar</a></div>
+      {% if config.TURNERO_VISOR %}
+      <p>{{ 'Credencial emitida' if p.credencial_hash else 'Sin vincular' }}{% if p.visto_utc %} · Último contacto {{ p.visto_utc.strftime('%Y-%m-%d %H:%M') }} UTC{% endif %}</p>
+      <form method="post" action="{{ url_for('admin_pantallas.credencial', pantalla_id=p.id) }}" class="screen-bottom">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="secondary" type="submit" name="accion" value="generar" {% if not p.activo or not sede.activo %}disabled{% endif %}>Generar acceso TV</button>
+        {% if p.credencial_hash %}<button class="secondary" type="submit" name="accion" value="revocar">Revocar</button>{% endif %}
+      </form>
+      {% endif %}
+    </article>
+    {% else %}<div class="empty">No hay televisiones configuradas en esta sede.</div>{% endfor %}
+  </section>
+  <section class="panel">
+    <h2>{{ 'Editar pantalla' if editar else 'Nueva pantalla' }}</h2>
+    {% if sede.activo or editar %}
+    <form class="screen-form" method="post" action="{{ url_for('admin_pantallas.guardar') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="sede_id" value="{{ sede.id }}">
+      {% if editar %}<input type="hidden" name="pantalla_id" value="{{ editar.id }}"><input type="hidden" name="version" value="{{ editar.version }}">{% endif %}
+      <label for="codigo">Código</label><input id="codigo" name="codigo" required minlength="2" maxlength="30" placeholder="TV-01" value="{{ editar.codigo if editar else '' }}">
+      <label for="nombre">Nombre de ubicación</label><input id="nombre" name="nombre" required minlength="2" maxlength="100" placeholder="Sala de espera principal" value="{{ editar.nombre if editar else '' }}">
+      <fieldset><legend>Áreas que recibirán llamados</legend>
+        {% for a in areas %}<label class="check"><input type="checkbox" name="area_id" value="{{ a.id }}" {% if a.id in seleccion %}checked{% endif %}> {{ a.nombre }}</label>{% else %}<p>No hay áreas disponibles.</p>{% endfor %}
+        {% for aid in seleccion %}{% if aid not in areas|map(attribute='id')|list %}<p class="warning">El área {{ catalogo.get(aid, 'no disponible') }} ya no está habilitada y se retirará al guardar.</p>{% endif %}{% endfor %}
+      </fieldset>
+      <label class="check"><input type="checkbox" name="voz_activa" value="1" {% if not editar or editar.voz_activa %}checked{% endif %}> Anuncios por voz</label>
+      <label class="check"><input type="checkbox" name="activo" value="1" {% if sede.activo and (not editar or editar.activo) %}checked{% endif %} {% if not sede.activo %}disabled{% endif %}> Pantalla activa</label>
+      {% if config.TURNERO_VISOR %}
+      <label for="distribucion">Distribución</label>
+      <select id="distribucion" name="distribucion">
+        {% for n, etiqueta in [(0,'Automática'),(1,'Individual'),(2,'Doble'),(4,'Cuatro áreas'),(6,'Seis áreas'),(9,'Nueve áreas')] %}
+          <option value="{{ n }}" {% if n == (editar.distribucion if editar else 0) %}selected{% endif %}>{{ etiqueta }}</option>
+        {% endfor %}
+      </select>
+      <label for="escala">Tamaño de texto (%)</label><input id="escala" name="escala" type="number" min="80" max="150" value="{{ editar.escala if editar else 100 }}" required>
+      <label for="volumen">Volumen (%)</label><input id="volumen" name="volumen" type="number" min="0" max="100" value="{{ editar.volumen if editar else 100 }}" required>
+      <label for="velocidad">Velocidad de voz (%)</label><input id="velocidad" name="velocidad" type="number" min="60" max="140" value="{{ editar.velocidad if editar else 90 }}" required>
+      <label for="repeticiones">Repeticiones</label><input id="repeticiones" name="repeticiones" type="number" min="1" max="3" value="{{ editar.repeticiones if editar else 1 }}" required>
+      {% endif %}
+      <button class="primary" type="submit">Guardar configuración</button>
+    </form>
+    {% if config.TURNERO_VISOR %}<p class="pending">Genera un código de acceso y abre <a href="{{ url_for('visor_pantallas.pagina') }}" target="_blank" rel="noopener">el visor</a> en la televisión. Las áreas que no quepan rotarán automáticamente.</p>{% else %}<p class="pending">El visor no está habilitado.</p>{% endif %}
+    {% else %}<p>Esta sede está inactiva. No se pueden crear pantallas.</p>{% endif %}
+  </section>
+</div>
+{% else %}<div class="panel empty">No existen sedes configuradas.</div>{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/admin_pantallas.js') }}" defer></script>{% endblock %}

@@ -1,0 +1,16 @@
+{% extends "turnero_base.html" %}
+{% block title %}Operación por área{% endblock %}
+{% block head %}<link rel="stylesheet" href="{{ url_for('static',filename='css/operacion.css') }}">{% endblock %}
+{% block navegacion %}{% if recepcion %}<a class="nav-link" href="{{ url_for('recepcion') }}">Recepción</a>{% endif %}<a class="nav-link" aria-current="page" href="{{ url_for('operacion.pagina') }}">Mi área</a>{% if supervision %}<a class="nav-link" href="{{ url_for('supervision.pagina') }}">Supervisión</a>{% endif %}{% endblock %}
+{% block seccion %}Operación / {{ 'Consulta médica' if medico else 'Áreas de atención' }}{% endblock %}
+{% block perfil %}{{ 'Médico' if medico else 'Operador' }}{% endblock %}
+{% block sesion %}<button id="salir" class="secondary">Cerrar sesión</button>{% endblock %}
+{% block contenido %}
+<header class="op-heading"><div><h1>{{ 'Mi consulta' if medico else 'Operación por área' }}</h1><p>Turnos anónimos de tus áreas autorizadas.</p></div>
+<label>Área<select id="area">{% for a in areas %}<option value="{{ a.id }}">{{ a.nombre }}</option>{% endfor %}</select></label><button id="actualizar" class="secondary">Actualizar</button></header>
+<div id="mensaje" role="status" aria-live="polite"></div>
+<section class="op-metrics" aria-label="Turnos activos">{% for e,label in [('ESPERA','En espera'),('LLAMADO','Llamados'),('EN_ATENCION','En atención'),('PAUSADO','Pausados')] %}<article class="panel"><small>{{ label }}</small><strong id="{{ e }}">—</strong></article>{% endfor %}</section>
+<div class="op-layout"><section class="panel"><h2>Cola de turnos</h2><p id="cola-meta">Cargando…</p><label>Punto de atención<select id="punto"><option value="">Área general</option></select></label><div class="op-table"><table><thead><tr><th>Turno</th><th>Estado</th><th>Espera</th><th>Acciones</th></tr></thead><tbody id="cola"></tbody></table></div><h2 style="margin-top:24px">Historial de hoy</h2><div class="op-table"><table><thead><tr><th>Turno</th><th>Estado</th><th>Atención</th><th></th></tr></thead><tbody id="historial"></tbody></table></div></section>
+<section class="panel"><h2>Detalle del turno</h2><div id="detalle"><p>Selecciona un turno para consultar su recorrido e historial.</p></div></section></div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static',filename='js/operacion.js') }}" defer></script>{% endblock %}
